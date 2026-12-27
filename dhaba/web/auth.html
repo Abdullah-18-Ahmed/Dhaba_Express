@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/assets/karahi.svg">
+  <link rel="preload" href="/assets/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <style><!--styles--></style>
+  <title>{{submit}} | Dhaba Express</title>
+</head>
+<body class="auth" data-mode="{{mode}}" data-role="{{role}}">
+  <!--icons-->
+  <main class="entry">
+    <div class="cover"><img src="/assets/feast.webp" alt="Karahi, biryani and fresh naan with raita" fetchpriority="high"></div>
+    <section class="access">
+      <div class="access-inner">
+        <!--brand-->
+        <h1>{{title}}</h1>
+        <p class="switch login-only">New to Dhaba Express? <a href="/signup" id="signup">Sign up</a></p>
+        <p class="switch signup-only">Already have an account? <a href="/" id="signin">Sign in</a></p>
+        <form id="auth-form" action="/auth/{{mode}}" method="post">
+          <fieldset id="roles" class="signup-only">
+            <legend>Choose your role</legend>
+            <label><input type="radio" name="role" value="customer" checked><svg class="icon" aria-hidden="true"><use href="#bag"/></svg> Customer</label>
+            <label><input type="radio" name="role" value="chef"><svg class="icon" aria-hidden="true"><use href="#chef"/></svg> Chef</label>
+            <label><input type="radio" name="role" value="owner"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg> Owner</label>
+          </fieldset>
+          <label for="username">Username</label>
+          <div class="field"><svg class="icon" aria-hidden="true"><use href="#user"/></svg>
+            <input id="username" name="username" autocomplete="username" value="{{username}}" placeholder="Enter your username" required aria-describedby="name-error">
+          </div>
+          <p id="name-error" class="error" aria-live="polite"></p>
+          <label for="password">Password</label>
+          <div class="field"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>
+            <input id="password" type="password" name="password" autocomplete="{{autocomplete}}" placeholder="Enter your password" required aria-describedby="password-error">
+            <button id="reveal" type="button" aria-label="Show password" hidden><svg class="icon" aria-hidden="true"><use href="#eye"/></svg></button>
+          </div>
+          <p class="signup-only hint">Use at least 8 characters.</p>
+          <p id="password-error" class="error" aria-live="polite"></p>
+          <p class="error" role="alert">{{error}}</p>
+          <button id="auth-submit" class="button primary wide" type="submit">{{submit}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
+        </form>
+      </div>
+    </section>
+  </main>
+  <script>
+    const cover = document.querySelector(".cover img");
+    cover.onerror = () => cover.hidden = true;
+    if (cover.complete && !cover.naturalWidth) cover.hidden = true;
+    const form = document.getElementById("auth-form");
+    const {username, password, role} = form.elements;
+    const signup = document.body.dataset.mode === "signup";
+    role.value = document.body.dataset.role;
+    const reveal = document.getElementById("reveal");
+    reveal.hidden = false;
+    reveal.onclick = () => {
+      const visible = password.type === "password";
+      password.type = visible ? "text" : "password";
+      reveal.setAttribute("aria-label", visible ? "Hide password" : "Show password");
+      reveal.querySelector("use").setAttribute("href", visible ? "#hidden-eye" : "#eye");
+    };
+    function validate(input) {
+      const isName = input === username;
+      let message = "";
+      if (isName && !input.value.trim()) message = "Enter your username.";
+      if (!isName && !input.value) message = "Enter your password.";
+      else if (!isName && signup && Array.from(input.value).length < 8) message = "Password is too short.";
+      document.getElementById(isName ? "name-error" : "password-error").textContent = message;
+      input.setAttribute("aria-invalid", String(Boolean(message)));
+      return !message;
+    }
+    form.noValidate = true;
+    for (const input of [username, password]) {
+      input.onblur = () => validate(input);
+      input.oninput = () => {
+        if (input.getAttribute("aria-invalid") === "true") validate(input);
+        form.querySelector("[role=alert]").textContent = "";
+      };
+    }
+    form.onsubmit = event => {
+      const invalid = [username, password].filter(input => !validate(input));
+      if (invalid.length) {
+        event.preventDefault();
+        invalid[0].focus();
+        return;
+      }
+      const submit = document.getElementById("auth-submit");
+      submit.disabled = true;
+      submit.textContent = signup ? "Creating account…" : "Signing in…";
+    };
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) location.reload();
+    });
+  </script>
+</body>
+</html>

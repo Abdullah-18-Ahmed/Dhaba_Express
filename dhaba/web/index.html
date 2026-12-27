@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/assets/karahi.svg">
+  <link rel="preload" href="/assets/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <style><!--styles--></style>
+  <title>Dhaba Express</title>
+</head>
+<body data-role="{{role}}" data-user="{{username}}">
+  <!--icons-->
+  <header hidden class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#menu"><!--brand--></a>
+      <nav aria-label="Main navigation">
+        <a href="#menu">Menu</a>
+        <a href="#orders">My orders</a>
+        <a href="#kitchen">Kitchen</a>
+        <a href="#report">Sales report</a>
+        <button id="cart-link" aria-live="polite" class="button primary" hidden></button>
+      </nav>
+      <button id="cart-button" class="button" aria-label="Open cart"><svg class="icon" aria-hidden="true"><use href="#bag"/></svg> <span id="cart-count">0</span></button>
+      <details class="account">
+        <summary aria-label="Account menu"><svg class="icon" aria-hidden="true"><use href="#user"/></svg> <span id="account-name">{{username}}</span></summary>
+        <div><strong>{{username}}</strong><small>{{role}}</small>
+          <button id="account-button" class="button"><svg class="icon" aria-hidden="true"><use href="#logout"/></svg> Sign out</button>
+        </div>
+      </details>
+    </div>
+  </header>
+  <main class="container">
+    <section hidden id="menu-view" aria-labelledby="dish-heading">
+      <div class="menu-layout">
+        <section>
+          <div class="banner">
+            <div><h1 id="dish-heading">The menu</h1><p>Karahi, biryani &amp; more</p></div>
+            <img src="/assets/feast.webp" alt="">
+          </div>
+          <p id="menu-status" role="status">Loading menu…</p>
+          <button class="button" id="retry-menu" hidden>Retry</button>
+          <ul id="dish-list"></ul>
+        </section>
+        <div id="cart-slot">
+          <aside id="cart" class="panel" aria-labelledby="basket-heading">
+            <div class="heading"><h2 id="basket-heading" tabindex="-1">Your order</h2>
+              <button id="close-cart" aria-label="Close cart"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+            </div>
+            <div id="empty-basket"><svg class="icon" aria-hidden="true"><use href="#bag"/></svg><strong>Your cart is empty</strong><p>Add a dish from the menu.</p></div>
+            <form id="order-form" hidden>
+              <div id="cart-lines"></div>
+              <div class="basket-total"><strong>Total</strong><strong id="order-total"></strong></div>
+              <button id="place-order" class="button primary wide" type="submit">Place order <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
+            </form>
+            <p id="order-status" class="notice" role="status"></p>
+            <a class="button wide" id="track" href="#orders" hidden>Track order <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          </aside>
+        </div>
+      </div>
+    </section>
+    <dialog id="drawer" aria-label="Shopping cart"></dialog>
+    <section hidden id="orders-view">
+      <div class="heading"><h1>My orders</h1>
+        <button id="refresh-orders" class="button"><svg class="icon" aria-hidden="true"><use href="#refresh"/></svg> Refresh</button>
+      </div>
+      <p id="history-status" role="status"></p>
+      <ul id="history-list"></ul>
+    </section>
+    <section hidden id="kitchen-view">
+      <div class="heading">
+        <h1>Kitchen</h1>
+        <div class="actions">
+          <button id="refresh-queue" aria-label="Refresh tickets" class="button"><svg class="icon" aria-hidden="true"><use href="#refresh"/></svg></button>
+          <button class="button" id="recover-button">Recover interrupted orders</button>
+          <button class="button primary" id="cook-button"><svg class="icon" aria-hidden="true"><use href="#chef"/></svg> Cook waiting orders</button>
+        </div>
+      </div>
+      <p id="queue-status" role="status"></p>
+      <p id="kitchen-status" class="notice" role="status"></p>
+      <div class="board">
+        <section><h2>Waiting <span id="waiting-count"></span></h2><ul id="queue-list"></ul></section>
+        <section><h2>Cooking <span id="cooking-count"></span></h2><ul id="cooking-list"></ul></section>
+        <section><h2>Completed <span id="completed-count"></span></h2><ul id="kitchen-list"></ul></section>
+      </div>
+    </section>
+    <section hidden id="report-view">
+      <div class="heading">
+        <h1>Sales report</h1>
+        <div class="actions">
+          <button class="button" id="report-button"><svg class="icon" aria-hidden="true"><use href="#refresh"/></svg> Generate report</button>
+          <button class="button primary" id="export-button"><svg class="icon" aria-hidden="true"><use href="#download"/></svg> Export JSON</button>
+        </div>
+      </div>
+      <p id="report-status" class="notice" role="status"></p>
+      <div id="report-result" hidden>
+        <dl class="metrics panel">
+          <div><dt>Delivered revenue</dt><dd id="report-revenue"></dd></div>
+          <div><dt>Total orders</dt><dd id="report-orders"></dd></div>
+          <div><dt>Delivered</dt><dd id="report-delivered"></dd></div>
+          <div><dt>Failed</dt><dd id="report-failed"></dd></div>
+        </dl>
+        <div class="charts">
+          <section class="panel"><h2>Units sold by dish</h2><p id="report-seller"></p><ul id="units"></ul></section>
+          <section class="panel"><h2>Orders by status</h2><ul id="report-statuses"></ul></section>
+        </div>
+      </div>
+    </section>
+  </main>
+  <p id="global-status" class="toast" role="status" hidden></p>
+  <script><!--script--></script>
+</body>
+</html>
