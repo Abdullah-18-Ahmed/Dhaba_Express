@@ -4,6 +4,7 @@ import sqlite3
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
+from psycopg.errors import UniqueViolation
 
 from dhaba.database import connect
 from dhaba.errors import DhabaError, LoginFailed, UsernameTaken
@@ -22,10 +23,12 @@ def register(username: str, password: str, role: str = "customer") -> User:
     try:
         with connect() as db:
             result = db.execute(
-                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?) RETURNING id",
                 (username, password_hash, role),
             )
-            user = User(result.lastrowid, username, role)
+            user = User(result.fetchone()["id"], username, role)
+    except UniqueViolation as error:
+        raise UsernameTaken(username) from error
     except sqlite3.IntegrityError as error:
         if error.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_UNIQUE:
             raise UsernameTaken(username) from error

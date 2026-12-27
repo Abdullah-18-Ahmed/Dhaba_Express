@@ -2,10 +2,9 @@
 import asyncio
 import mimetypes
 import secrets
-import sqlite3
 import time
-from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -17,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints
 
-from dhaba import accounts
+from dhaba import accounts, config
 from dhaba.database import connect, create_tables
 from dhaba.errors import DhabaError, KitchenBusy, LoginFailed, LoginRequired, RoleDenied, UsernameTaken
 from dhaba.logs import setup_logging
@@ -51,14 +50,14 @@ async def lifespan(app: FastAPI):
         mimetypes.add_type(media_type, extension)
     setup_logging()
     await asyncio.to_thread(create_tables)
-    app.state.sessions = {}
     yield
 
 
 def same_origin(request: Request) -> None:
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
-        expected = f"{request.url.scheme}://{request.url.netloc}"
+        scheme = "https" if config.VERCEL else request.url.scheme
+        expected = f"{scheme}://{request.url.netloc}"
         if (origin and origin != expected) or request.headers.get("sec-fetch-site") == "cross-site":
             raise HTTPException(status_code=403, detail="This action must start from Dhaba Express")
 
@@ -111,36 +110,43 @@ async def invalid_request(request: Request, error: RequestValidationError) -> JS
     return JSONResponse(status_code=422, content={"detail": messages.get(field, "Check the submitted fields")})
 
 
+def session_token_hash(request: Request) -> str:
+    return sha256(request.cookies.get(COOKIE, "").encode()).hexdigest()
+
+
 def session_user(request: Request) -> User | None:
-    sessions = request.app.state.sessions
-    token = request.cookies.get(COOKIE)
-    entry = sessions.get(token)
-    if entry is None:
+    if COOKIE not in request.cookies:
         return None
-    user, expires = entry
-    if time.monotonic() < expires:
-        return user
-    sessions.pop(token, None)
-    return None
+    with connect() as db:
+        row = db.execute(
+            "SELECT u.id, u.username, u.role FROM sessions s "
+            "JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ?",
+            (session_token_hash(request), int(time.time())),
+        ).fetchone()
+    return User(**dict(row)) if row else None
 
 
 def establish_session(request: Request, response: Response, user: User) -> None:
-    sessions = request.app.state.sessions
-    sessions.pop(request.cookies.get(COOKIE), None)
-    now = time.monotonic()
-    for token in [token for token, entry in sessions.items() if entry[1] <= now]:
-        del sessions[token]
+    now = int(time.time())
     token = secrets.token_urlsafe(32)
-    sessions[token] = (user, now + SESSION_SECONDS)
+    with connect() as db:
+        db.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
+        if COOKIE in request.cookies:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (session_token_hash(request),))
+        db.execute(
+            "INSERT INTO sessions (token_hash, user_id, expires) VALUES (?, ?, ?)",
+            (sha256(token.encode()).hexdigest(), user.id, now + SESSION_SECONDS),
+        )
     response.set_cookie(
         COOKIE, token, max_age=SESSION_SECONDS, httponly=True,
-        samesite="strict", secure=request.url.scheme == "https",
+        samesite="strict", secure=config.VERCEL or request.url.scheme == "https",
     )
 
 
-async def session_database() -> AsyncIterator[sqlite3.Connection]:
-    with connect() as db:
-        yield db
+def revoke_session(request: Request) -> None:
+    if COOKIE in request.cookies:
+        with connect() as db:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (session_token_hash(request),))
 
 
 def render_page(name: str, **fields: str) -> HTMLResponse:
@@ -149,6 +155,7 @@ def render_page(name: str, **fields: str) -> HTMLResponse:
     html = html.replace("<!--styles-->", (WEB / "styles.css").read_text(encoding="utf-8"))
     html = html.replace("<!--brand-->", (WEB / "brand.html").read_text(encoding="utf-8"))
     html = html.replace("<!--icons-->", (WEB / "icons.svg").read_text(encoding="utf-8"))
+    html = html.replace("{{demo-hidden}}", "" if config.VERCEL else "hidden")
     if name == "index.html":
         html = html.replace("<!--script-->", (WEB / "app.js").read_text(encoding="utf-8"))
     for key, value in fields.items():
@@ -174,7 +181,10 @@ def index(request: Request):
     user = session_user(request)
     if user is None:
         return auth_page(False)
-    return render_page("index.html", role=user.role, username=user.username)
+    return render_page(
+        "index.html", role=user.role, username=user.username,
+        hosted="1" if config.VERCEL else "0",
+    )
 
 
 @app.get("/signup", include_in_schema=False)
@@ -201,40 +211,33 @@ async def authenticate(mode: Literal["login", "signup"], request: Request):
     except DhabaError as error:
         return auth_page(signup, str(error), name, role)
     response = RedirectResponse("/", status_code=303)
-    establish_session(request, response, user)
+    await asyncio.to_thread(establish_session, request, response, user)
     return response
 
 
 @app.get("/session", response_model=UserView | None)
-async def current_session(request: Request, db: Annotated[sqlite3.Connection, Depends(session_database)]):
-    user = session_user(request)
-    if user is None:
-        return None
-    exists = db.execute("SELECT id FROM users WHERE id = ? AND username = ?", (user.id, user.username)).fetchone()
-    if exists is None:
-        request.app.state.sessions.pop(request.cookies.get(COOKIE), None)
-        return None
-    return user
+def current_session(request: Request):
+    return session_user(request)
 
 
 @app.post("/register", status_code=201, response_model=UserView)
 async def register(body: Registration, request: Request, response: Response):
     user = await asyncio.to_thread(accounts.register, body.username, body.password.get_secret_value(), body.role)
-    establish_session(request, response, user)
+    await asyncio.to_thread(establish_session, request, response, user)
     return user
 
 
 @app.post("/login", response_model=UserView)
 async def login(body: Credentials, request: Request, response: Response):
     user = await asyncio.to_thread(accounts.login, body.username, body.password.get_secret_value())
-    establish_session(request, response, user)
+    await asyncio.to_thread(establish_session, request, response, user)
     return user
 
 
 @app.post("/logout", status_code=204)
 async def logout(request: Request, response: Response) -> Response:
-    request.app.state.sessions.pop(request.cookies.get(COOKIE), None)
-    response.delete_cookie(COOKIE)
+    await asyncio.to_thread(revoke_session, request)
+    response.delete_cookie(COOKIE, secure=config.VERCEL or request.url.scheme == "https")
     response.status_code = 204
     return response
 
@@ -246,39 +249,39 @@ async def menu():
 
 @app.post("/orders", status_code=201, response_model=OrderView)
 async def place_order(body: OrderBody, request: Request):
-    return await run_action("place", session_user(request), body)
+    return await run_action("place", await asyncio.to_thread(session_user, request), body)
 
 
 @app.get("/orders/me", response_model=list[OrderView])
 async def my_orders(request: Request):
-    return await run_action("history", session_user(request))
+    return await run_action("history", await asyncio.to_thread(session_user, request))
 
 
 @app.get("/kitchen", response_model=list[Ticket])
 async def queue(request: Request, include_completed: bool = False):
-    return await run_action("board" if include_completed else "queue", session_user(request))
+    return await run_action("board" if include_completed else "queue", await asyncio.to_thread(session_user, request))
 
 
 @app.get("/reports/overview", response_model=Overview)
 async def overview(request: Request):
-    return await run_action("overview", session_user(request))
+    return await run_action("overview", await asyncio.to_thread(session_user, request))
 
 
 @app.post("/reports/overview", response_model=Overview)
 async def export_overview(request: Request):
-    return await run_action("export", session_user(request))
+    return await run_action("export", await asyncio.to_thread(session_user, request))
 
 
 @app.post("/kitchen/cook", response_model=BatchView)
 async def cook(request: Request):
-    return await run_action("cook", session_user(request))
+    return await run_action("cook", await asyncio.to_thread(session_user, request))
 
 
 @app.post("/kitchen/recover", response_model=BatchView)
 async def recover(request: Request):
-    return await run_action("recover", session_user(request))
+    return await run_action("recover", await asyncio.to_thread(session_user, request))
 
 
 @app.post("/reports", response_model=ReportView)
 async def report(request: Request):
-    return await run_action("report", session_user(request))
+    return await run_action("report", await asyncio.to_thread(session_user, request))

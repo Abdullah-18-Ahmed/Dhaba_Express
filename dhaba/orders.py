@@ -4,6 +4,7 @@ import logging
 import sqlite3
 from collections.abc import Iterator
 
+from dhaba import config
 from dhaba.database import connect
 from dhaba.errors import BadOrder
 from dhaba.models import Dish, Order, User
@@ -12,10 +13,11 @@ logger = logging.getLogger(__name__)
 
 
 def get_menu() -> dict[str, Dish]:
+    sort_column = "display_order" if config.DATABASE_URL else "rowid"
     with connect() as db:
         return {
             row["name"]: Dish(**dict(row))
-            for row in db.execute("SELECT name, price, cook_seconds FROM menu ORDER BY rowid")
+            for row in db.execute(f"SELECT name, price, cook_seconds FROM menu ORDER BY {sort_column}")
         }
 
 
@@ -34,8 +36,9 @@ def place_cart(user: User, selections: list[tuple[str, int]]) -> Order:
     if not items:
         raise BadOrder("Add a dish to your order")
     with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
-        prices = dict(db.execute("SELECT name, price FROM menu"))
+        if not config.DATABASE_URL:
+            db.execute("BEGIN IMMEDIATE")
+        prices = {row["name"]: row["price"] for row in db.execute("SELECT name, price FROM menu")}
         for name in items:
             if name not in prices:
                 raise BadOrder(f"{name} is not on the menu")
@@ -43,10 +46,10 @@ def place_cart(user: User, selections: list[tuple[str, int]]) -> Order:
         # Keep the first line in the original columns for legacy single-dish readers.
         first = next(iter(items))
         result = db.execute(
-            "INSERT INTO orders (user_id, dish, quantity, total, items) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO orders (user_id, dish, quantity, total, items) VALUES (?, ?, ?, ?, ?) RETURNING id",
             (user.id, first, items[first], total, json.dumps(items)),
         )
-        order = Order(result.lastrowid, user.id, first, items[first], total, items=items)
+        order = Order(result.fetchone()["id"], user.id, first, items[first], total, items=items)
     logger.info("Placed order %d", order.id)
     return order
 
@@ -65,9 +68,12 @@ def orders_of(user: User) -> list[Order]:
         return [read_order(row) for row in rows]
 
 
-def orders_with_status(status: str) -> list[Order]:
+def orders_with_status(status: str, limit: int | None = None) -> list[Order]:
+    query = "SELECT * FROM orders WHERE status = ? ORDER BY id"
     with connect() as db:
-        rows = db.execute("SELECT * FROM orders WHERE status = ? ORDER BY id", (status,))
+        rows = db.execute(query, (status,)) if limit is None else db.execute(
+            query + " LIMIT ?", (status, limit)
+        )
         return [read_order(row) for row in rows]
 
 

@@ -1,0 +1,11 @@
+.env
+.env.*
+.venv/
+.pytest_cache/
+.git/
+tests/
+*.db
+*.db-*
+*.log
+*.kitchen.lock
+report.json

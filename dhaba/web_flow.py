@@ -146,7 +146,7 @@ async def run_kitchen(state: WorkflowState):
 def sales_report(state: WorkflowState):
     if state["action"] in {"overview", "export"}:
         report, units = summarize(orders.all_orders())
-        if state["action"] == "export":
+        if state["action"] == "export" and not config.VERCEL:
             save_report(report, config.REPORT_PATH)
         return {"result": Overview(report=ReportView.model_validate(report), units=units)}
     return {"result": ReportView.model_validate(generate_report())}

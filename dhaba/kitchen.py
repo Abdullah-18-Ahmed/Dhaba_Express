@@ -8,6 +8,7 @@ import httpx2
 from filelock import FileLock, Timeout
 
 from dhaba import config
+from dhaba.database import connect
 from dhaba.decorators import async_timer
 from dhaba.errors import KitchenBusy, PaymentFailed
 from dhaba.models import Dish, Order
@@ -16,6 +17,7 @@ from dhaba.services import delivery_minutes, take_payment
 
 logger = logging.getLogger(__name__)
 OrderTask = Callable[[Order, list[Dish], asyncio.Semaphore], Awaitable[None]]
+SERVER_BATCH_SIZE = 8
 
 
 async def process_order(
@@ -60,6 +62,14 @@ async def recover_interrupted() -> tuple[list[Order], int]:
 
 
 async def run_batch(statuses: tuple[str, ...], work: OrderTask) -> tuple[list[Order], int]:
+    if config.DATABASE_URL:
+        # A transaction lock works through the pooler and releases on disconnect.
+        with connect() as db:
+            db.execute("SET LOCAL idle_in_transaction_session_timeout = '75s'")
+            locked = db.execute("SELECT pg_try_advisory_xact_lock(72431948) AS locked").fetchone()
+            if not locked["locked"]:
+                raise KitchenBusy()
+            return await process_batch(statuses, work, limit=SERVER_BATCH_SIZE)
     # Share the gate across the CLI and web workers using the same database.
     lock = FileLock(f"{Path(config.DB_PATH).resolve()}.kitchen.lock", timeout=0)
     try:
@@ -69,8 +79,13 @@ async def run_batch(statuses: tuple[str, ...], work: OrderTask) -> tuple[list[Or
         raise KitchenBusy() from error
 
 
-async def process_batch(statuses: tuple[str, ...], work: OrderTask) -> tuple[list[Order], int]:
-    orders = [order for status in statuses for order in orders_with_status(status)]
+async def process_batch(
+    statuses: tuple[str, ...], work: OrderTask, limit: int | None = None
+) -> tuple[list[Order], int]:
+    orders = []
+    for status in statuses:
+        remaining = None if limit is None else limit - len(orders)
+        orders.extend(orders_with_status(status, limit=remaining))
     menu = get_menu()
     stoves = asyncio.Semaphore(config.STOVES)
     async with httpx2.AsyncClient(timeout=5) as client, asyncio.TaskGroup() as group:

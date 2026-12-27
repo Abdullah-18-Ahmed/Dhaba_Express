@@ -6,7 +6,7 @@ from dhaba import config
 
 
 def setup_logging() -> None:
-    handler = RotatingFileHandler(
+    handler = logging.StreamHandler() if config.VERCEL else RotatingFileHandler(
         config.LOG_FILE, maxBytes=500_000, backupCount=3, encoding="utf-8"
     )
     logging.basicConfig(

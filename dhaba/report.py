@@ -49,5 +49,6 @@ def save_report(report: dict, path: str = "report.json") -> None:
 
 def generate_report() -> dict:
     summary = build_report(all_orders())
-    save_report(summary, config.REPORT_PATH)
+    if not config.VERCEL:
+        save_report(summary, config.REPORT_PATH)
     return summary

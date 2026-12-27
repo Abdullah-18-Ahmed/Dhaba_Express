@@ -398,7 +398,11 @@ async function loadOverview(action = "view") {
     const result = await api("/reports/overview", action === "view" ? "GET" : "POST");
     showReport(result);
     if (action === "export") download(result.report);
-    notice("report-status", action === "view" ? "" : "Report saved as report.json.");
+    const hosted = document.body.dataset.hosted === "1";
+    const message = action === "view" ? "" : "Report saved as report.json.";
+    notice("report-status", hosted && action !== "view"
+      ? (action === "export" ? "JSON report downloaded." : "Report generated.")
+      : message);
   } catch (error) {
     notice("report-status", error.message, true);
     handleSessionExpiry(error);

@@ -3,6 +3,8 @@ __pycache__/
 .pytest_cache/
 .env
 *.db
+*.db-*
 *.log
 *.kitchen.lock
 report.json
+.vercel/

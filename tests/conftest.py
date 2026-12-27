@@ -8,4 +8,5 @@ from dhaba.database import create_tables
 def fresh_database(tmp_path, monkeypatch):
     """Every test gets its own empty database."""
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setattr(config, "DATABASE_URL", "")
     create_tables()

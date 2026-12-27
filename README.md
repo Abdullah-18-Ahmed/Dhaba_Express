@@ -1,6 +1,6 @@
 # Dhaba Express
 
-Dhaba Express is a restaurant ordering app with a Python CLI and a web interface. Both use the same SQLite database and business rules. The web backend uses FastAPI, LangChain, and LangGraph. The frontend uses HTML, CSS, and JavaScript. Web action routing runs locally and requires no model credentials.
+Dhaba Express is a restaurant ordering app with a Python CLI and a web interface. They share the same business rules and use SQLite by default. The web backend uses FastAPI, LangChain, and LangGraph. The frontend uses HTML, CSS, and JavaScript. Web action routing requires no model credentials.
 
 ## Setup
 
@@ -19,7 +19,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 uv run uvicorn dhaba.web_api:app --host 127.0.0.1 --port 8765 --workers 1
 ```
 
-Open [Dhaba Express](http://127.0.0.1:8765/) in a browser on the same machine. The browser session lasts up to eight hours and ends when the server restarts. Accounts and orders remain in SQLite. Use one worker for the local browser session store.
+Open [Dhaba Express](http://127.0.0.1:8765/) in a browser on the same machine. Browser sessions last up to eight hours and are stored with accounts and orders in the configured database.
 
 1. The opening page offers **Sign in** and **Sign up**. Click **Sign up**, choose **Customer**, and create an account. Existing accounts default to Customer.
 2. Add one Karahi and two Chai. Check the total of Rs 1,360 and click **Place order** once. **My orders** should show one ticket with both dishes.
@@ -29,6 +29,15 @@ Open [Dhaba Express](http://127.0.0.1:8765/) in a browser on the same machine. T
 Roles are self-selected at registration. Anyone who signs up can create a staff account. Each login uses the saved role. Guests can browse the public menu. The CLI and API enforce the same role restrictions. Payments are simulated and can fail after three attempts.
 
 [Menu screenshot](docs/screenshots/01-menu.png) · [Completed kitchen batch](docs/screenshots/02-kitchen.png) · [Sales report screenshot](docs/screenshots/03-report.png)
+
+## Deploy on Vercel with Supabase
+
+1. In the local `.env`, set `MIGRATION_DATABASE_URL` to the Supabase Session pooler URI on port `5432` and `DATABASE_URL` to the Transaction pooler URI on port `6543`. Use the database password with URI encoding for reserved characters.
+2. For a new Supabase project, run `uv run python -m scripts.migrate_supabase` to verify a dry run, then rerun it with `--apply` to import the local SQLite data. Run `uv run python -m scripts.prepare_supabase` to create session storage.
+3. Import the GitHub repository in Vercel and choose **FastAPI** with the repository root as the Root Directory. Set **Production** environment variable `DATABASE_URL` to the Transaction pooler URI. Keep migration credentials and local database files out of the deployment.
+4. Deploy and verify sign-in, a multi-dish customer order, chef processing, and an owner JSON export on the Vercel URL.
+
+The portfolio demo permits self-registration for all three roles. The hosted kitchen processes up to eight orders per action. Repeat the action for remaining orders. Vercel receives application logs, and the owner's **Export JSON** action downloads the report in the browser.
 
 ## CLI review
 
