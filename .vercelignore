@@ -4,6 +4,10 @@
 .pytest_cache/
 .git/
 tests/
+online_tests/
+app/static/
+db/
+logs/
 *.db
 *.db-*
 *.log

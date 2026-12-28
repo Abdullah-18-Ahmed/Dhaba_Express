@@ -8,7 +8,7 @@
   <style><!--styles--></style>
   <title>Dhaba Express</title>
 </head>
-<body data-role="{{role}}" data-user="{{username}}" data-hosted="{{hosted}}">
+<body data-role="{{role}}" data-user="{{username}}" data-hosted="{{hosted}}" data-online="{{online}}">
   <!--icons-->
   <header hidden class="site-header">
     <div class="container header-inner">
@@ -39,6 +39,11 @@
           </div>
           <p id="menu-status" role="status">Loading menu…</p>
           <button class="button" id="retry-menu" hidden>Retry</button>
+          <div class="online-only online-filters">
+            <label>Search dishes <input id="menu-search" type="search" maxlength="30"></label>
+            <label>Max price (Rs) <input id="menu-price" type="number" min="1" step="1"></label>
+            <label><input id="menu-spicy" type="checkbox"> Spicy only</label>
+          </div>
           <ul id="dish-list"></ul>
         </section>
         <div id="cart-slot">
@@ -49,6 +54,12 @@
             <div id="empty-basket"><svg class="icon" aria-hidden="true"><use href="#bag"/></svg><strong>Your cart is empty</strong><p>Add a dish from the menu.</p></div>
             <form id="order-form" hidden>
               <div id="cart-lines"></div>
+              <div class="online-only delivery-fields">
+                <label for="delivery-address">Delivery address</label>
+                <textarea id="delivery-address" rows="2" maxlength="200" autocomplete="street-address"></textarea>
+                <label for="delivery-note">Order note <small>(optional)</small></label>
+                <input id="delivery-note" maxlength="200">
+              </div>
               <div class="basket-total"><strong>Total</strong><strong id="order-total"></strong></div>
               <button id="place-order" class="button primary wide" type="submit">Place order <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
             </form>

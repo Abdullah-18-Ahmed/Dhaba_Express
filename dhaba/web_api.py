@@ -65,6 +65,11 @@ def same_origin(request: Request) -> None:
 app = FastAPI(title="Dhaba Express", lifespan=lifespan, dependencies=[Depends(same_origin)])
 
 
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
 @app.get("/assets/karahi.png", include_in_schema=False)
 @app.get("/assets/menu.png", include_in_schema=False)
 async def legacy_photo(request: Request):
@@ -155,6 +160,7 @@ def render_page(name: str, **fields: str) -> HTMLResponse:
     html = html.replace("<!--styles-->", (WEB / "styles.css").read_text(encoding="utf-8"))
     html = html.replace("<!--brand-->", (WEB / "brand.html").read_text(encoding="utf-8"))
     html = html.replace("<!--icons-->", (WEB / "icons.svg").read_text(encoding="utf-8"))
+    html = html.replace("{{online}}", "0")
     html = html.replace("{{demo-hidden}}", "" if config.VERCEL else "hidden")
     if name == "index.html":
         html = html.replace("<!--script-->", (WEB / "app.js").read_text(encoding="utf-8"))
