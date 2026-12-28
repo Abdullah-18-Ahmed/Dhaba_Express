@@ -3,7 +3,7 @@
   "framework": "fastapi",
   "regions": ["bom1"],
   "functions": {
-    "dhaba/web_api.py": {
+    "app/main.py": {
       "maxDuration": 60,
       "includeFiles": "dhaba/{web/**,prod-ca-2021.crt}"
     }

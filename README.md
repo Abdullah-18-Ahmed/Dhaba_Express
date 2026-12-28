@@ -19,6 +19,24 @@ Open [the application](http://127.0.0.1:8000/) and [the API docs](http://127.0.0
 
 Run the 67 supplied Online tests with `uv run pytest online_tests`. The tests use a temporary database and simulated external services. Run the 42 CLI and portfolio tests separately with `uv run pytest tests`. See the [Online task checklist](task.md) for delivery status.
 
+### Deploy the Online app on the existing Vercel project
+
+1. In Supabase, open **Connect → Transaction pooler** and copy the URI on port 6543. Replace the password placeholder and percent-encode any reserved characters in the password. Vercel uses verified TLS with the bundled Supabase CA and disables prepared statements. [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres)
+2. In the existing Vercel project, add the following variables to the Preview environment for the Online branch. Ensure automatic system environment variables are enabled so the app receives `VERCEL=1`.
+
+   | Name | Value |
+   | --- | --- |
+   | `ONLINE_DATABASE_URL` | Supabase Transaction pooler URI |
+   | `SECRET_KEY` | Private signing key of at least 32 characters |
+   | `STAFF_USERNAME` | Username of the provisioned Online staff account |
+   | `STAFF_PASSWORD` | That account's password |
+
+   At first connection the Online app creates and seeds the private `dhaba_online` schema. It uses separate accounts and orders from the earlier portfolio schema and local SQLite database. If the staff account already exists there, use its current credentials. Setting a new environment password does not replace its hash.
+3. Push the Online branch and open its **Preview** deployment. Check `/health` for `{"status":"ok","app":"Dhaba Express Online"}`, then follow the customer and staff walkthrough. Check order visibility, cancellation, delivery, and the revenue total. The hosted kitchen claims up to eight waiting orders per click and coordinates two stoves across workers. SSE connections refresh periodically within the function runtime limit. [Vercel preview and production deployments](https://vercel.com/docs/git)
+4. After reviewing the preview, set the same required variables for Production, then merge into the project's production branch. Check the production URL before sharing it. Production will use the same Online schema if it points to the same Supabase project and database.
+
+The hosted kitchen uses request-bound background work for the simulated portfolio workflow. A function stopped mid-batch can leave an order in an intermediate status. This version has no durable worker queue. [Vercel guidance on Python background jobs](https://examples.vercel.com/kb/guide/python-and-vercel-queues)
+
 ## Original CLI and portfolio demo
 
 Dhaba Express is a restaurant ordering app with a Python CLI and a web interface. They share the same business rules and use SQLite by default. The web backend uses FastAPI, LangChain, and LangGraph. The frontend uses HTML, CSS, and JavaScript. Web action routing requires no model credentials.

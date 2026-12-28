@@ -101,7 +101,8 @@ def stream_order_id(order: OwnedOrder) -> int:
 @router.get("/{order_id}/events", response_class=EventSourceResponse)
 async def order_events(order_id: Annotated[int, Depends(stream_order_id)]) -> AsyncIterable[ServerSentEvent]:
     settings = get_settings()
-    deadline = time.monotonic() + settings.events_max_seconds
+    duration = min(settings.events_max_seconds, 25) if settings.hosted else settings.events_max_seconds
+    deadline = time.monotonic() + duration
     previous = None
     while time.monotonic() < deadline:
         event = await asyncio.to_thread(current_status, order_id)

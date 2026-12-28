@@ -5,7 +5,7 @@
 .git/
 tests/
 online_tests/
-app/
+app/static/
 db/
 logs/
 *.db

@@ -69,7 +69,8 @@ def sign_in(mode: Literal["login", "signup"], request: Request, session: Session
             return auth_page(False, username, "Incorrect username or password")
     response = RedirectResponse("/", status_code=303)
     response.set_cookie(COOKIE, create_access_token(user.username), httponly=True, samesite="strict",
-                        secure=request.url.scheme == "https", max_age=get_settings().token_minutes * 60)
+                        secure=get_settings().hosted or request.url.scheme == "https",
+                        max_age=get_settings().token_minutes * 60)
     return response
 
 

@@ -37,4 +37,4 @@ testpaths = ["tests"]
 entrypoint = "app.main:app"
 
 [tool.vercel]
-entrypoint = "dhaba.web_api:app"
+entrypoint = "app.main:app"

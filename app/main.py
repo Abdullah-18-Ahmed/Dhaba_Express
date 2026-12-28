@@ -40,7 +40,8 @@ async def add_process_time(request: Request, call_next):
     started = time.perf_counter()
     origin = request.headers.get("origin")
     mutating = request.method not in {"GET", "HEAD", "OPTIONS"}
-    same_origin = f"{request.url.scheme}://{request.url.netloc}"
+    scheme = "https" if get_settings().hosted else request.url.scheme
+    same_origin = f"{scheme}://{request.url.netloc}"
     if mutating and ((origin and origin != same_origin) or request.headers.get("sec-fetch-site") == "cross-site"):
         response = JSONResponse({"detail": "This action must start from Dhaba Express"}, status_code=403)
     else:

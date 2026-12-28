@@ -9,15 +9,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     # Use a separate file so existing deployment settings cannot select a live database.
-    model_config = SettingsConfigDict(env_file=".env.online", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env.online", extra="ignore", hide_input_in_errors=True,
+                                      populate_by_name=True)
 
     app_name: str = "Dhaba Express Online"
-    database_url: str = "sqlite:///./db/online.db"
-    secret_key: str = Field(min_length=32)
+    database_url: str = Field(default="sqlite:///./db/online.db", repr=False)
+    online_database_url: str | None = Field(default=None, repr=False)
+    hosted: bool = Field(default=False, validation_alias="VERCEL")
+    secret_key: str = Field(min_length=32, repr=False)
     algorithm: str = "HS256"
     token_minutes: int = Field(default=30, ge=1, le=1440)
     staff_username: str = "owner"
-    staff_password: str = Field(min_length=8)
+    staff_password: str = Field(min_length=8, repr=False)
     stoves: int = Field(default=2, ge=1, le=10)
     cook_seconds: float = Field(default=2, ge=0)
     payment_timeout: float = Field(default=2, gt=0)

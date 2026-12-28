@@ -8,10 +8,11 @@ from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
 from pwdlib.exceptions import UnknownHashError
+from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.config import get_settings
-from app.database import SessionDep, engine, init_db
+from app.database import USING_POSTGRES, SessionDep, engine, init_db
 from app.models import User
 
 password_hash = PasswordHash.recommended()
@@ -79,6 +80,8 @@ def ensure_staff_account(_: Annotated[None, Depends(init_db, scope="lifespan")])
     settings = get_settings()
     username = settings.staff_username.strip().lower()
     with Session(engine) as session:
+        if USING_POSTGRES:
+            session.execute(text("SELECT pg_advisory_xact_lock(734201, 1)"))
         user = session.exec(select(User).where(User.username == username)).first()
         if user is None:
             session.add(User(username=username, role="staff", password_hash=hash_password(settings.staff_password)))
