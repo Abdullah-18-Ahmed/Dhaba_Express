@@ -305,3 +305,19 @@ progress::-moz-progress-bar { background: var(--bar, var(--gold)); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* Online controls use the same surfaces, type, and form colors as checkout. */
+body:not([data-online="1"]) .online-only,
+body[data-online="1"] #roles,
+body[data-online="1"] #recover-button { display: none; }
+.online-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 12px 0; }
+.online-filters label, .delivery-fields label { font-size: .875rem; font-weight: 650; }
+.online-filters label:has(input:not([type=checkbox])), .delivery-fields { display: grid; gap: 6px; }
+.online-filters input:not([type=checkbox]), .delivery-fields input, .delivery-fields textarea {
+  width: 100%; padding: 8px 10px; border: 1px solid #b8aea1; border-radius: 6px;
+  background: #fff; color: inherit; font: inherit;
+}
+.online-filters input[type=number] { max-width: 8rem; }
+.delivery-fields { margin: 16px 0; }
+.delivery-fields label:not(:first-child) { margin-top: 4px; }
+.ticket .cancel-order { display: block; margin-top: 12px; }

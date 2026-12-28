@@ -13,11 +13,14 @@ const descriptions = {
 const views = ["menu", "orders", "kitchen", "report"];
 
 const cart = new Map();
-const pages = { customer: ["menu", "orders"], chef: ["kitchen"], owner: ["report"] };
+const pages = { customer: ["menu", "orders"], chef: ["kitchen"], owner: ["report"], staff: ["kitchen", "report"] };
 let placing = false;
 let menu = [];
 
 const account = document.body.dataset;
+const online = account.online === "1";
+const finalStatuses = new Set(["delivered", "failed", "cancelled"]);
+const streams = new Map();
 const drawer = byId("drawer");
 const mobile = matchMedia("(max-width: 900px)");
 const profile = document.querySelector(".account");
@@ -41,7 +44,9 @@ async function api(path, method = "GET", body) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw Object.assign(new Error(data?.detail || "That action could not be completed."), { status: response.status });
+    const detail = data?.detail;
+    const message = Array.isArray(detail) ? detail[0]?.msg : detail;
+    throw Object.assign(new Error(message || "That action could not be completed."), { status: response.status });
   }
   return data;
 }
@@ -68,7 +73,7 @@ function textNode(tag, text, className) {
 
 function handleSessionExpiry(error) {
   if (signingOut) return;
-  if (error.status === 401 || error.status === 403) location.replace("/");
+  if (error.status === 401 || (!online && error.status === 403)) location.replace("/");
 }
 
 function icon(name) {
@@ -125,14 +130,19 @@ function renderMenu() {
   const rank = {karahi: 0, biryani: 1, naan: 2, chai: 3};
   const list = byId("dish-list");
   list.replaceChildren();
-  menu.sort((a, b) => (rank[a.name] ?? 4) - (rank[b.name] ?? 4));
-  for (const dish of menu) {
+  const search = online ? byId("menu-search").value.toLowerCase().trim() : "";
+  const maximum = online ? byId("menu-price").valueAsNumber : NaN;
+  const spicy = online && byId("menu-spicy").checked;
+  const visible = menu.filter(dish => dish.name.includes(search) &&
+    (!Number.isFinite(maximum) || dish.price <= maximum) && (!spicy || dish.spicy));
+  visible.sort((a, b) => (rank[a.name] ?? 4) - (rank[b.name] ?? 4));
+  for (const dish of visible) {
     const label = titleCase(dish.name);
     const row = document.createElement("li");
     row.className = "dish-row";
     row.dataset.dish = dish.name;
     const copy = document.createElement("div");
-    copy.append(textNode("strong", label, "dish-name"));
+    copy.append(textNode("strong", dish.label || label, "dish-name"));
     if (descriptions[dish.name]) copy.append(textNode("p", descriptions[dish.name], "dish-detail"));
     const photo = new Image();
     photo.className = "photo";
@@ -153,6 +163,7 @@ function renderMenu() {
     row.append(photo, copy, footer);
     list.append(row);
   }
+  notice("menu-status", visible.length ? "" : "No dishes match your filters.");
   renderCart();
 }
 
@@ -160,9 +171,9 @@ async function loadMenu() {
   notice("menu-status", "Loading menu…");
   byId("retry-menu").hidden = true;
   try {
-    menu = await api("/menu");
+    menu = (await api("/menu")).map(dish => online
+      ? {...dish, label: dish.name, name: dish.name.toLowerCase()} : dish);
     renderMenu();
-    notice("menu-status", menu.length ? "" : "The menu is empty.");
   } catch (error) {
     notice("menu-status", error.message, true);
     byId("retry-menu").hidden = false;
@@ -236,12 +247,20 @@ async function accountAction() {
 async function submitOrder(event) {
   event.preventDefault();
   if (!cart.size || placing) return;
+  const address = online ? byId("delivery-address").value.trim() : "";
+  if (online && address.length < 10) {
+    notice("order-status", "Enter a delivery address of at least 10 characters.", true);
+    byId("delivery-address").focus();
+    return;
+  }
   placing = true;
   renderCart();
   notice("order-status", "Placing your order…");
-  const items = Array.from(cart, ([dish, quantity]) => ({dish: dish.name, quantity}));
+  const items = Array.from(cart, ([dish, quantity]) => online
+    ? {dish_id: dish.id, quantity} : {dish: dish.name, quantity});
   try {
-    const order = await api("/orders", "POST", {items});
+    const order = await api("/orders", "POST", online
+      ? {items, address, note: byId("delivery-note").value.trim() || null} : {items});
     cart.clear();
     byId("track").hidden = false;
     if (currentView() === "orders") refreshOrders();
@@ -256,11 +275,12 @@ async function submitOrder(event) {
 }
 
 function describe(order) {
-  return order.items.map(item => item.quantity + " × " + titleCase(item.dish)).join(", ");
+  return order.items.map(item => item.quantity + " × " + titleCase(item.dish_name || item.dish)).join(", ");
 }
 
 function ticket(order) {
   const item = textNode("li", "", "panel ticket");
+  item.dataset.orderId = order.id;
   const head = textNode("div", "", "heading");
   const state = textNode("span", titleCase(order.status), "status");
   state.dataset.status = order.status;
@@ -268,15 +288,15 @@ function ticket(order) {
   item.append(head);
   for (const line of order.items) {
     const dish = textNode("p", "", "ticket-line");
-    dish.append(textNode("strong", line.quantity + " × "), titleCase(line.dish));
+    dish.append(textNode("strong", line.quantity + " × "), titleCase(line.dish_name || line.dish));
     item.append(dish);
   }
   if (order.total !== undefined) {
     item.append(textNode("strong", money(order.total), "ticket-price"));
     if (order.status === "failed") {
       item.append(textNode("p", "Payment failed. Place a new order to try again.", "error"));
-    } else {
-      const steps = ["placed", "paid", "cooked", "delivered"];
+    } else if (order.status !== "cancelled") {
+      const steps = online ? ["placed", "paying", "paid", "cooking", "delivered"] : ["placed", "paid", "cooked", "delivered"];
       const progress = textNode("ol", "", "progress");
       for (const step of steps) {
         const marker = textNode("li", titleCase(step));
@@ -286,6 +306,27 @@ function ticket(order) {
       }
       item.append(progress);
     }
+    if (online && order.delivery_minutes !== null && order.delivery_minutes !== undefined) {
+      item.append(textNode("p", `Estimated delivery: ${order.delivery_minutes} minutes`));
+    }
+    if (online && order.status === "placed" && account.role === "customer") {
+      const cancel = textNode("button", "Cancel order", "button cancel-order");
+      cancel.type = "button";
+      cancel.onclick = async () => {
+        cancel.disabled = true;
+        try {
+          await api(`/orders/${order.id}/cancel`, "POST");
+          toast("Order cancelled.");
+        } catch (error) {
+          toast(error.message);
+          handleSessionExpiry(error);
+        } finally {
+          await refreshOrders();
+          cancel.disabled = false;
+        }
+      };
+      item.append(cancel);
+    }
   }
   return item;
 }
@@ -293,8 +334,8 @@ function ticket(order) {
 function renderBoard(orders) {
   const columns = [
     ["queue-list", "waiting-count", ["placed"], "No waiting orders"],
-    ["cooking-list", "cooking-count", ["paid", "cooked"], "Nothing on the stoves"],
-    ["kitchen-list", "completed-count", ["failed", "delivered"], "No completed orders"],
+    ["cooking-list", "cooking-count", ["paying", "paid", "cooking", "cooked"], "Nothing on the stoves"],
+    ["kitchen-list", "completed-count", ["failed", "delivered", "cancelled"], "No completed orders"],
   ];
   for (const [list, count, statuses, empty] of columns) {
     const group = orders.filter(order => statuses.includes(order.status));
@@ -304,6 +345,37 @@ function renderBoard(orders) {
 }
 
 let lastSnapshot = "";
+
+function watchOrders(orders) {
+  const active = new Set(orders.filter(order => !finalStatuses.has(order.status)).map(order => order.id));
+  for (const [id, stream] of streams) {
+    if (!active.has(id)) {
+      stream.close();
+      streams.delete(id);
+    }
+  }
+  for (const order of orders) {
+    if (!active.has(order.id) || streams.has(order.id)) continue;
+    const stream = new EventSource(`/orders/${order.id}/events`);
+    streams.set(order.id, stream);
+    stream.addEventListener("status", event => {
+      const update = JSON.parse(event.data);
+      if (currentView() === "orders") {
+        const card = byId("history-list").querySelector(`[data-order-id="${order.id}"]`);
+        card?.replaceWith(ticket(Object.assign(order, update)));
+      }
+      if (finalStatuses.has(update.status)) {
+        stream.close();
+        streams.delete(order.id);
+      }
+    });
+    stream.onerror = () => {
+      stream.close();
+      streams.delete(order.id);
+    };
+  }
+}
+
 async function refreshOrders() {
   const view = currentView();
   if (signingOut || fetching || !["orders", "kitchen"].includes(view)) return;
@@ -314,13 +386,15 @@ async function refreshOrders() {
   button.disabled = true;
   if (!lastSnapshot) notice(status, "Loading orders…");
   try {
-    const orders = await api(chef ? "/kitchen?include_completed=true" : "/orders/me");
+    const orders = await api(chef ? (online ? "/kitchen" : "/kitchen?include_completed=true") :
+      (online ? "/orders?limit=50" : "/orders/me"));
     const snapshot = JSON.stringify(orders);
     if (snapshot !== lastSnapshot) {
       if (chef) renderBoard(orders);
-      else byId("history-list").replaceChildren(...orders.reverse().map(ticket));
+      else byId("history-list").replaceChildren(...(online ? orders : orders.reverse()).map(ticket));
       lastSnapshot = snapshot;
     }
+    if (online && !chef) watchOrders(orders);
     notice(status, !chef && !orders.length ? "You have no orders yet." : "");
   } catch (error) {
     notice(status, error.message, true);
@@ -341,6 +415,10 @@ async function runBatch(operation) {
   notice("kitchen-status", "Processing orders…");
   try {
     const result = await api("/kitchen/" + operation, "POST");
+    if (online) {
+      notice("kitchen-status", result.waiting ? `${result.waiting} order(s) queued for cooking.` : "No waiting orders.");
+      return;
+    }
     const empty = operation === "recover" ? "No interrupted orders." : "No waiting orders.";
     const outcome = result.orders.length ? result.orders.length + " processed." : empty;
     notice("kitchen-status", outcome + " Delivery estimate: " + result.delivery_minutes + " minutes.");
@@ -395,10 +473,10 @@ async function loadOverview(action = "view") {
   for (const button of controls) button.disabled = true;
   notice("report-status", "Loading sales…");
   try {
-    const result = await api("/reports/overview", action === "view" ? "GET" : "POST");
+    const result = await api("/reports/overview", action === "view" || online ? "GET" : "POST");
     showReport(result);
     if (action === "export") download(result.report);
-    const hosted = document.body.dataset.hosted === "1";
+    const hosted = online || account.hosted === "1";
     const message = action === "view" ? "" : "Report saved as report.json.";
     notice("report-status", hosted && action !== "view"
       ? (action === "export" ? "JSON report downloaded." : "Report generated.")
@@ -426,6 +504,9 @@ document.addEventListener("keydown", event => {
 });
 byId("account-button").onclick = accountAction;
 byId("retry-menu").onclick = loadMenu;
+if (online) {
+  for (const id of ["menu-search", "menu-price", "menu-spicy"]) byId(id).oninput = renderMenu;
+}
 byId("order-form").onsubmit = submitOrder;
 byId("cart-button").onclick = openCart;
 byId("cart-link").onclick = openCart;
