@@ -28,8 +28,8 @@ Run the 67 supplied Online tests with `uv run pytest online_tests`. The tests us
    | --- | --- |
    | `ONLINE_DATABASE_URL` | Supabase Transaction pooler URI |
    | `SECRET_KEY` | Private signing key of at least 32 characters |
-   | `STAFF_USERNAME` | Username of the provisioned Online staff account |
-   | `STAFF_PASSWORD` | That account's password |
+   | `STAFF_USERNAME` | owner |
+   | `STAFF_PASSWORD` | Di65_dwKZEk5sihmGZqVLzOH |
 
    At first connection the Online app creates and seeds the private `dhaba_online` schema. It uses separate accounts and orders from the earlier portfolio schema and local SQLite database. If the staff account already exists there, use its current credentials. Setting a new environment password does not replace its hash.
 3. Push the Online branch and open its **Preview** deployment. Check `/health` for `{"status":"ok","app":"Dhaba Express Online"}`, then follow the customer and staff walkthrough. Check order visibility, cancellation, delivery, and the revenue total. The hosted kitchen claims up to eight waiting orders per click and coordinates two stoves across workers. SSE connections refresh periodically within the function runtime limit. [Vercel preview and production deployments](https://vercel.com/docs/git)
